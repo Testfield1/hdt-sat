@@ -1218,7 +1218,13 @@
   function comunasDeZona(zonaId){
     const z = ZONAS.find(x => x.id === zonaId);
     const lista = COMUNAS.filter(c => normal(c.zona) === normal(z.nombre)).map(c => c.comuna);
-    return lista.length ? lista : Object.keys(DATOS[zonaId].subzonas);   // modo demo / sin hoja
+    if (lista.length) return lista;
+    // Respaldo para no bloquear el registro: si la zona no tiene comunas en la hoja
+    // (o la hoja no cargó), se ofrecen todas las comunas conocidas.
+    const todas = [...new Set(COMUNAS.map(c => c.comuna))].sort((a, b) => a.localeCompare(b, 'es'));
+    if (todas.length) return todas;
+    const demo = SHEET_ID ? [] : Object.keys((DATOS[zonaId] || {}).subzonas || {});
+    return demo.length ? demo : [z.nombre];   // último recurso: el nombre de la zona
   }
 
   function fonosDe(zonaId, compania){
@@ -2036,7 +2042,10 @@
 
       if (d.comuna) {
         const selCom = document.getElementById('fComuna');
-        const op = [...selCom.options].find(o => o.value && normal(o.value) === normal(d.comuna));
+        // tolera restos del OCR (ej. "VALPARAISO U)"): basta con que el nombre de la comuna esté contenido
+        const leida = normal(d.comuna);
+        const op = [...selCom.options].find(o => o.value && normal(o.value) === leida)
+                || [...selCom.options].find(o => o.value && normal(o.value).length > 3 && leida.includes(normal(o.value)));
         if (op && !selCom.value) { selCom.value = op.value; selCom.classList.add('autollenado'); llenos++; }
         else if (!op) avisoExtra = ' La comuna ' + d.comuna.toUpperCase() + ' no es de esta zona.';
       }
