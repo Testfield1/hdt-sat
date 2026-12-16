@@ -359,6 +359,22 @@
   .adm-tabla th{background:var(--rojo);color:#fff;text-align:left;padding:9px 8px;font-weight:700;white-space:nowrap}
   .adm-tabla td{padding:8px;border-bottom:1px solid #F0F0F0;vertical-align:top}
   .adm-tabla tr:nth-child(even) td{background:#FAFAFA}
+  .ind-h{font-size:18px;margin:22px 0 6px}
+  #admStats .ind-h{margin-top:6px}
+  .ind-nota{font-size:12.5px;color:var(--suave);margin:0 0 12px}
+  .ind-graf{background:#fff;border-radius:10px;box-shadow:var(--sombra);padding:14px 16px}
+  .ind-tit{font-size:13px;font-weight:700;margin-bottom:10px;color:var(--carbon)}
+  .ind-fila{display:grid;grid-template-columns:minmax(90px,38%) 1fr 34px;align-items:center;gap:10px;padding:4px 0}
+  .ind-fila:hover .ind-barra i{background:#A80410}
+  .ind-nom{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--carbon)}
+  .ind-barra{height:14px;background:transparent;display:block}
+  .ind-barra i{display:block;height:100%;min-width:2px;background:#E30613;border-radius:0 4px 4px 0}
+  .ind-val{font-size:12.5px;text-align:right;color:var(--carbon)}
+  .ind-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  @media (max-width:700px){.ind-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .ind-kpis div{background:#fff;border-radius:10px;box-shadow:var(--sombra);padding:14px 10px;text-align:center}
+  .ind-kpis b{display:block;font-size:22px;color:#E30613}
+  .ind-kpis span{font-size:12px;color:var(--suave)}
   .adm-vacio{padding:24px;text-align:center;color:var(--suave);font-size:13px}
   .btn-gris{width:100%;background:#EFEFEF;border:1px solid #E2E2E2;border-radius:8px;padding:14px;font:800 11px 'Montserrat';letter-spacing:1px;color:var(--suave);cursor:pointer}
   .historial{font-size:11px;color:var(--texto);margin:-2px 0 10px;line-height:1.6}
@@ -958,14 +974,16 @@
         <div class="campo"><label for="admZona">Zona</label><select id="admZona" onchange="filtrarAdmin()"></select></div>
         <div class="campo"><label for="admTipo">Tipo de orden</label><select id="admTipo" onchange="filtrarAdmin()"></select></div>
       </div>
-      <div class="campo"><label for="admTecnico">Técnico o ayudante</label>
-        <input type="text" id="admTecnico" placeholder="Escribe parte del nombre" oninput="filtrarAdmin()"></div>
+      <div class="campo"><label for="admTecnico">Técnico (principal)</label>
+        <select id="admTecnico" onchange="filtrarAdmin()"><option value="">Todos</option></select></div>
       <div class="adm-botones">
         <button type="button" class="btn-principal" id="admBuscar" onclick="buscarAdmin()">Buscar</button>
         <button type="button" class="btn-excel" id="admExcel" onclick="descargarExcel()" disabled>Descargar Excel</button>
       </div>
     </div>
     <p class="adm-resumen" id="admResumen">Elige las fechas y toca Buscar.</p>
+    <div id="admStats"></div>
+    <h3 class="ind-h" id="admTitDetalle" style="display:none">Detalle de órdenes</h3>
     <div class="adm-tabla-wrap" id="admTabla"></div>
   </section>
 </main>
@@ -3276,6 +3294,10 @@
       ADMIN_DATOS = armarFilasAdmin(r.datos || [])
         .filter(x => x.fecha >= desde && x.fecha <= hasta)
         .sort((a, b) => (a.fecha + a.inicio).localeCompare(b.fecha + b.inicio));
+      const selT = document.getElementById('admTecnico'), antes = selT.value;
+      const tecs = [...new Set(ADMIN_DATOS.map(x => x.tecnico).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+      selT.innerHTML = '<option value="">Todos</option>' + tecs.map(t => `<option>${esc(t)}</option>`).join('');
+      if (tecs.includes(antes)) selT.value = antes;
       filtrarAdmin();
     } catch(e){
       aviso('Sin conexión. Intenta de nuevo.');
@@ -3287,11 +3309,11 @@
   function filtrarAdmin(){
     const zona = normal(document.getElementById('admZona').value);
     const tipo = document.getElementById('admTipo').value;
-    const tec = normal(document.getElementById('admTecnico').value.trim());
+    const tec = normal(document.getElementById('admTecnico').value);
     ADMIN_FILTRADOS = ADMIN_DATOS.filter(x =>
       (!zona || normal(x.zona) === zona) &&
       (!tipo || (tipo === 'ELECTRO' ? x.electro : (!x.electro && normal(x.tipo) === normal(tipo)))) &&
-      (!tec || normal(x.tecnico + ' ' + x.ayudante).includes(tec)));
+      (!tec || normal(x.tecnico) === tec));   // cuenta solo el técnico principal, no el ayudante
     const n = ADMIN_FILTRADOS.length, nSin = ADMIN_FILTRADOS.filter(x => x.sinOrdenes).length, nOrd = n - nSin;
     document.getElementById('admExcel').disabled = !n;
     document.getElementById('admResumen').innerHTML = `<b>${nOrd}</b> ${nOrd === 1 ? 'orden encontrada' : 'órdenes encontradas'}` +
@@ -3303,6 +3325,67 @@
         <td>${esc(x.tecnico)}</td><td><b>${esc(x.tipo)}</b>${x.electro ? '<br><small style="color:var(--rojo)">ELECTRO</small>' : ''}</td>
         <td>${esc(x.po)}</td><td>${esc(x.direccion)}</td><td style="white-space:nowrap">${x.sinOrdenes ? esc(horarioDeTurno(x.turno) || x.turno) : esc(x.inicio) + (x.fin ? ' – ' + esc(x.fin) : '')}</td></tr>`).join('') + '</table>'
       : '<div class="adm-vacio">No hay órdenes con esos filtros.</div>';
+    pintarIndicadores();
+  }
+
+  // ----- Indicadores por técnico (solo técnico principal; el ayudante no suma) -----
+  function durMin(a, b){
+    const x = minutos(a), y = minutos(b);
+    if (x === null || y === null) return null;
+    let d = y - x; if (d < 0) d += 1440;          // cruza medianoche
+    return d > 720 ? null : d;                     // descarta datos mal ingresados (> 12 h)
+  }
+  const fmtMin = m => m === null || isNaN(m) ? '–' : (m >= 60 ? Math.floor(m / 60) + 'h ' + String(Math.round(m % 60)).padStart(2, '0') + 'm' : Math.round(m) + 'm');
+  function indicadoresPorTecnico(filas){
+    const mapa = new Map();
+    filas.forEach(x => {
+      if (!x.tecnico) return;
+      const t = mapa.get(x.tecnico) || { tecnico: x.tecnico, ordenes: 0, faena: [], llegada: [], dias: {} };
+      if (!x.sinOrdenes) {
+        t.ordenes++;
+        t.dias[x.fecha] = (t.dias[x.fecha] || 0) + 1;
+        const f = durMin(x.inicio, x.fin), l = durMin(x.asignacion, x.inicio);
+        if (f !== null) t.faena.push(f);
+        if (l !== null) t.llegada.push(l);
+      }
+      mapa.set(x.tecnico, t);
+    });
+    const prom = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
+    return [...mapa.values()].map(t => Object.assign(t, {
+      total: t.faena.reduce((s, v) => s + v, 0), promFaena: prom(t.faena), promLlegada: prom(t.llegada)
+    })).sort((a, b) => b.ordenes - a.ordenes || a.tecnico.localeCompare(b.tecnico, 'es'));
+  }
+  function barras(items, etiqueta, valor, titulo){
+    const max = Math.max(1, ...items.map(valor));
+    return `<div class="ind-graf"><div class="ind-tit">${titulo}</div>` + items.map(it =>
+      `<div class="ind-fila" title="${esc(etiqueta(it))}: ${valor(it)} ${valor(it) === 1 ? 'orden' : 'órdenes'}">
+         <span class="ind-nom">${esc(etiqueta(it))}</span>
+         <span class="ind-barra"><i style="width:${(valor(it) / max * 100).toFixed(1)}%"></i></span>
+         <b class="ind-val">${valor(it)}</b></div>`).join('') + '</div>';
+  }
+  function pintarIndicadores(){
+    const cont = document.getElementById('admStats');
+    const stats = indicadoresPorTecnico(ADMIN_FILTRADOS);
+    document.getElementById('admTitDetalle').style.display = stats.length ? '' : 'none';
+    if (!stats.length) { cont.innerHTML = ''; return; }
+    const tecSel = document.getElementById('admTecnico').value;
+    const fCL = f => f.split('-').reverse().slice(0, 2).join('-');
+    let html = '<h3 class="ind-h">Indicadores por técnico</h3><p class="ind-nota">Cuenta solo al técnico principal de cada orden; el ayudante no suma. Tiempo en faena = Inicio a Fin · Tiempo de llegada = Asignación a Inicio.</p>';
+    if (tecSel && stats.length === 1) {
+      const t = stats[0];
+      html += `<div class="ind-kpis">
+        <div><b>${t.ordenes}</b><span>Órdenes atendidas</span></div>
+        <div><b>${fmtMin(t.total)}</b><span>Tiempo en faenas</span></div>
+        <div><b>${fmtMin(t.promFaena)}</b><span>Promedio por orden</span></div>
+        <div><b>${fmtMin(t.promLlegada)}</b><span>Tiempo de llegada prom.</span></div></div>`;
+      const dias = Object.keys(t.dias).sort().map(d => ({ d, n: t.dias[d] }));
+      if (dias.length) html += barras(dias, x => fCL(x.d), x => x.n, 'Órdenes por día · ' + esc(t.tecnico));
+    } else {
+      html += barras(stats, x => x.tecnico, x => x.ordenes, 'Órdenes atendidas por técnico');
+      html += `<div class="adm-tabla-wrap" style="margin-top:12px"><table class="adm-tabla"><tr><th>Técnico</th><th style="text-align:right">Órdenes</th><th style="text-align:right">Tiempo en faenas</th><th style="text-align:right">Prom. por orden</th><th style="text-align:right">Llegada prom.</th></tr>` +
+        stats.map(t => `<tr><td>${esc(t.tecnico)}</td><td style="text-align:right"><b>${t.ordenes}</b></td><td style="text-align:right">${fmtMin(t.ordenes ? t.total : null)}</td><td style="text-align:right">${fmtMin(t.promFaena)}</td><td style="text-align:right">${fmtMin(t.promLlegada)}</td></tr>`).join('') + '</table></div>';
+    }
+    cont.innerHTML = html;
   }
 
   // ----- Excel (se arma en el equipo con ExcelJS) -----
@@ -3356,6 +3439,16 @@
       hoja.getRow(1).alignment = { vertical: 'middle' };
       hoja.getColumn(20).alignment = { wrapText: true, vertical: 'top' };
       hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columnas.length } };
+
+      // Segunda hoja: indicadores por técnico principal
+      const ind = libro.addWorksheet('Indicadores por técnico', { views: [{ state: 'frozen', ySplit: 1 }] });
+      ind.columns = [
+        { header: 'Técnico', width: 32 }, { header: 'Órdenes atendidas', width: 18 },
+        { header: 'Tiempo en faenas (h:mm)', width: 22, style: { numFmt: '[h]:mm' } },
+        { header: 'Promedio por orden (min)', width: 22 }, { header: 'Tiempo de llegada prom. (min)', width: 26 }];
+      indicadoresPorTecnico(ADMIN_FILTRADOS).forEach(t => ind.addRow([t.tecnico, t.ordenes, t.total / 1440,
+        t.promFaena === null ? '' : Math.round(t.promFaena), t.promLlegada === null ? '' : Math.round(t.promLlegada)]));
+      ind.getRow(1).font = { bold: true };
 
       const datos = await libro.xlsx.writeBuffer();
       const a = document.createElement('a');
