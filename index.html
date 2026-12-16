@@ -230,6 +230,7 @@
   .foto.lista img{display:block}
   .fotos.error{border-color:var(--rojo)}
   .fotos-extra{border-top:1px dashed #F7C3BF;margin-top:6px;padding-top:12px}
+  #formFaena.editando #bloqueFotos{display:none!important}
   .fotos-wsp{border-left-color:#1A8F4C!important}
   .fotos-wsp .nota-wsp{display:block;margin:-2px 0 10px}
   .fotos-extra-cab{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:.5px;color:var(--texto);margin-bottom:8px;gap:8px}
@@ -464,6 +465,13 @@
 
   /* Bloques de color: blanco con acento a la izquierda */
   .wsp{background:#fff;border:1px solid var(--borde);border-left:4px solid #1A8F4C;border-radius:var(--radio)}
+  .nota-edicion{display:none;background:#FFF7E6;border:1px solid #F5D49A;border-left:4px solid #E8A317;border-radius:8px;padding:10px 12px;font-size:13px;margin:-4px 0 16px}
+  .nota-edicion.ver{display:block}
+  .item-edit{float:right;background:none;border:1px solid var(--borde);border-radius:6px;padding:3px 10px;font-size:12px;font-weight:600;color:var(--carbon);cursor:pointer;margin-left:8px}
+  .item-edit:hover{background:var(--fondo)}
+  .item .editada{color:#B26A00;font-size:11px;font-weight:600}
+  .ext-info{display:none;background:#E7F7EE;border:1px solid #B7E4C7;border-radius:8px;padding:10px 12px;font-size:13.5px;margin:12px 0 0;color:#14532D}
+  .ext-info.ver{display:block}
   .wsp-paso{border:1px solid var(--borde);border-radius:8px;padding:12px;margin-bottom:10px}
   .wsp-paso b{display:block;font-size:13px;margin-bottom:8px;color:var(--carbon)}
   .wsp-paso.hecho{background:#E7F7EE;border-color:#B7E4C7}
@@ -754,6 +762,11 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
       Registrar trabajo
     </button>
+    <div class="ext-info" id="extInfo"></div>
+    <button class="btn-sec" onclick="abrirExtension()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+      Extender turno
+    </button>
     <button class="btn-sec" onclick="cerrarTurno()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="14" height="16" rx="1.5"/><path d="M3 7v14h14"/><text x="9.3" y="13.5" font-size="5.5" font-weight="800" fill="currentColor" stroke="none" font-family="Arial">PDF</text></svg>
       Cerrar turno y generar PDF
@@ -762,7 +775,8 @@
 
   <!-- ===== Vista 4: Registro Faena ===== -->
   <section class="vista" id="vistaFaena">
-    <h2>Registro Faena</h2>
+    <h2 id="tituloFaena">Registro Faena</h2>
+    <div class="nota-edicion" id="notaEdicion">Estás editando una orden ya registrada. Las fotos obligatorias ya quedaron guardadas y no se vuelven a pedir.</div>
     <form class="tarjeta" id="formFaena" novalidate onsubmit="return false">
       <div class="ocr">
         <input type="file" id="fotoOrden" accept="image/*" style="display:none" onchange="leerFotoOrden(this)">
@@ -1009,6 +1023,20 @@
     <p class="conf-txt" id="confTxt"></p>
     <button class="btn-principal" onclick="confirmarCierre()">Sí, cerrar y enviar PDF</button>
     <button class="btn-gris btn-volver" onclick="cerrarConfirmacion()">Cancelar</button>
+  </div>
+</div>
+
+<!-- Extender turno -->
+<div class="fondo-modal modal-centro" id="modalExt" onclick="if(event.target===this)cerrarExtension()">
+  <div class="caja">
+    <div class="caja-cab">
+      <h3>Extender turno</h3>
+      <button class="x" onclick="cerrarExtension()">✕</button>
+    </div>
+    <p class="conf-txt" id="extTxt">Indica la nueva hora de término. El turno sigue abierto y no hay que cerrar sesión.</p>
+    <div class="campo"><label for="extHora">Nueva hora de término *</label><input type="time" id="extHora"></div>
+    <button class="btn-principal" onclick="guardarExtension()">Guardar extensión</button>
+    <button class="btn-gris btn-volver" onclick="cerrarExtension()">Cancelar</button>
   </div>
 </div>
 
@@ -1580,6 +1608,7 @@
     document.getElementById('avInicio').classList.toggle('enviado', !!turno.avisos.inicio);
     document.getElementById('avFin').classList.toggle('enviado', !!turno.avisos.fin);
     
+    pintarExtension();
     cargarPresentaciones(false);
     pintarTrabajos();
     mostrar('vistaPanel');
@@ -1807,7 +1836,7 @@
     document.getElementById('txtTrab').textContent =
       t.length === 0 ? 'Aún no registras trabajos' : t.length + (t.length === 1 ? ' trabajo registrado' : ' trabajos registrados');
     document.getElementById('listaTrab').innerHTML = t.length
-      ? t.map(x => `<div class="item"><b>${esc(x.titulo || 'Trabajo')}</b><span>${esc(x.detalle || '')}</span></div>`).join('')
+      ? t.map((x, i) => `<div class="item">${['RED', 'DOM'].includes(x.tipo) ? `<button type="button" class="item-edit" onclick="editarTrabajo(${i})">Editar</button>` : ''}<b>${esc(x.titulo || 'Trabajo')}${x.editada ? ' <span class="editada">· editada</span>' : ''}</b><span>${esc(x.detalle || '')}</span></div>`).join('')
       : `<div class="vacio">
            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h2a2 2 0 0 1 2 2v5"/><path d="M9 4H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><rect x="9" y="2.5" width="6" height="3" rx="1"/><path d="M9 10h6M9 14h3"/><circle cx="18" cy="18" r="4"/><path d="M18 16v4M16 18h4"/></svg>
            Toca "Registro Trabajo" para agregar tu primera orden.
@@ -1830,6 +1859,7 @@
   function registrarTrabajo(){
     // si hay una orden a medio llenar, "Registro Trabajo" la retoma (para empezar de cero: DESCARTAR)
     if (!restaurando && document.getElementById('avisoBorrador').classList.contains('ver')) { continuarBorrador(); return; }
+    if (!restaurando) modoEdicion(null);
     document.querySelectorAll('#formFaena .autollenado').forEach(el => el.classList.remove('autollenado'));
     document.getElementById('ocrNota').textContent = 'Sube la captura de la orden y se llenan solos los campos vacíos (dirección, tipo, comuna, PO, NIS, medidor y SED).';
     const f = document.getElementById('formFaena');
@@ -2186,7 +2216,7 @@
       el.closest('.campo').classList.toggle('error', malo);
       if (malo) ok = false;
     });
-    if (visible('bloqueFotos') && fotosFaena.filter(Boolean).length < 3) {
+    if (EDITANDO === null && visible('bloqueFotos') && fotosFaena.filter(Boolean).length < 3) {
       document.getElementById('bloqueFotos').classList.add('error');
       ok = false;
     }
@@ -2226,6 +2256,12 @@
       fotos: visible('bloqueFotos') ? fotosFaena.filter(Boolean).map(a => a.name) : [],
       sellos: sellosTexto()
     };
+    // datos del formulario tal cual, para poder editar la orden después
+    trabajo.form = { campos: Object.fromEntries(CAMPOS_BORRADOR.map(id => [id, document.getElementById(id).value])),
+                     actividades: valoresMulti('multiActividad'), causas: valoresMulti('multiCausa'), cnrTipos: tiposCNR() };
+    const original = EDITANDO !== null ? turnoActual.trabajos[EDITANDO] : null;
+    trabajo.idTrabajo = original ? (original.idTrabajo || (turnoActual.idTurno + '-' + EDITANDO)) : turnoActual.idTurno + '-' + Date.now();
+    if (original) { trabajo.fotos = original.fotos || []; trabajo.editada = true; }
     trabajo.titulo = trabajo.tipo + ' · PO ' + trabajo.po;
     trabajo.detalle = trabajo.direccion + (trabajo.comuna ? ', ' + trabajo.comuna : '') + ' · ' + trabajo.inicio + ' a ' + trabajo.fin;
 
@@ -2240,7 +2276,8 @@
       ActividadFacturable: trabajo.actividades.join(', '), CausaCierre: trabajo.causas.join(', '),
       AreaSolicitante: trabajo.areaSolicitante, TipoActividad: trabajo.tipoActividad,
       Descripcion: trabajo.descripcion, Sellos: trabajo.sellos,
-      CantidadFotos: trabajo.fotos.length
+      CantidadFotos: trabajo.fotos.length,
+      IdTrabajo: trabajo.idTrabajo, Editado: original ? 'Sí' : ''
     });
 
     let sinSenal = false;
@@ -2250,7 +2287,7 @@
       btn.textContent = 'Guardando...';
       try {
         const fotos = [];
-        if (visible('bloqueFotos')) {
+        if (EDITANDO === null && visible('bloqueFotos')) {
           const nombres = ['1_panoramico', '2_plano_medio', '3_detalle'];
           for (let i = 0; i < 3; i++) {
             fotos.push({ nombre: limpiarNombre(trabajo.po) + '_' + nombres[i] + '_' + Date.now() + '.jpg',
@@ -2271,16 +2308,64 @@
         return;
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Guardar registro';
+        btn.textContent = EDITANDO !== null ? 'Guardar cambios' : 'Guardar registro';
       }
     }
 
-    turnoActual.trabajos.push(trabajo);
+    const eraEdicion = EDITANDO !== null;
+    if (eraEdicion) turnoActual.trabajos[EDITANDO] = trabajo; else turnoActual.trabajos.push(trabajo);
     guardarTurno();
-    borrarBorrador();
+    if (!eraEdicion) borrarBorrador();
+    modoEdicion(null);
     pintarTrabajos();
     mostrar('vistaPanel');
-    aviso(sinSenal ? 'Sin señal: la orden quedó guardada y se enviará sola' : 'Trabajo registrado');
+    aviso(sinSenal ? 'Sin señal: la orden quedó guardada y se enviará sola' : (eraEdicion ? 'Orden actualizada' : 'Trabajo registrado'));
+  }
+
+  // ----- Editar una orden ya registrada (mismo formulario, datos cargados) -----
+  let EDITANDO = null;   // índice en turnoActual.trabajos, o null
+  function modoEdicion(i){
+    EDITANDO = i;
+    const ed = i !== null;
+    document.getElementById('tituloFaena').textContent = ed ? 'Editar orden' : 'Registro Faena';
+    document.getElementById('notaEdicion').classList.toggle('ver', ed);
+    document.getElementById('formFaena').classList.toggle('editando', ed);
+    const btn = document.querySelector('#formFaena .btn-principal');
+    if (btn) btn.textContent = ed ? 'Guardar cambios' : 'Guardar registro';
+  }
+  function editarTrabajo(i){
+    const x = turnoActual.trabajos[i];
+    if (!x) return;
+    // los datos se arman desde la copia del formulario; las órdenes antiguas, desde sus campos
+    const fm = x.form || {
+      campos: { fTipo: x.tipo, fDireccion: x.direccion, fComuna: x.comuna, fPO: x.po, fNis: x.nis, fMedidor: x.medidor,
+                fLectura: x.lectura, fCnr: String(x.cnr || '').startsWith('Sí') ? 'Sí' : 'No', fSed: x.sed, fPoste: x.poste,
+                fEmpalme: x.empalme, fAsig: x.asignacion, fInicio: x.inicio, fFin: x.fin, fDescripcion: x.descripcion,
+                fMedRetNum: x.medidorRetirado, fMedRetLec: x.lecturaRetirado, fMedInsNum: x.medidorInstalado, fMedInsLec: x.lecturaInstalado },
+      actividades: x.actividades || [], causas: x.causas || [],
+      cnrTipos: String(x.cnr || '').replace(/^Sí:\s*/, '').split(',').map(c => c.trim()).filter(c => c && c !== 'No')
+    };
+    restaurando = true;
+    registrarTrabajo();
+    modoEdicion(i);
+    const tipo = document.getElementById('fTipo');
+    tipo.value = fm.campos.fTipo || x.tipo;
+    ajustarTipo();
+    CAMPOS_BORRADOR.filter(id => id !== 'fTipo').forEach(id => {
+      const el = document.getElementById(id), v = fm.campos[id] || '';
+      if (!el || (id === 'fCnr' && !v)) return;
+      if (el.tagName === 'SELECT') elegir(id, v); else el.value = v;
+    });
+    [['multiActividad', fm.actividades], ['multiCausa', fm.causas]].forEach(([idM, vals]) => {
+      const marcados = [];
+      document.querySelectorAll('#' + idM + ' input[type=checkbox]').forEach(c => { if ((vals || []).includes(c.value)) { c.checked = true; marcados.push(c); } });
+      if (marcados.length) marcados[0].onchange();
+    });
+    document.querySelectorAll('.chk-cnr').forEach(c => c.checked = (fm.cnrTipos || []).includes(c.value));
+    actualizarExtras();
+    pintarSellos();
+    restaurando = false;
+    window.scrollTo(0, 0);
   }
 
   // Palabras que marcan una orden como atención ELECTRO (se buscan dentro del nombre de la actividad)
@@ -2446,6 +2531,32 @@
     document.getElementById('modalWsp').classList.remove('ver');
   }
 
+  // ----- Extender turno (sin cerrar el turno ni la sesión) -----
+  function pintarExtension(){
+    const el = document.getElementById('extInfo');
+    const h = turnoActual && turnoActual.extension;
+    el.classList.toggle('ver', !!h);
+    el.innerHTML = h ? '⏱️ Turno extendido hasta las <b>' + esc(h) + '</b>' : '';
+  }
+  function abrirExtension(){
+    document.getElementById('extHora').value = turnoActual.extension || '';
+    document.getElementById('extTxt').textContent = 'Turno ' + (turnoActual.turno || '') +
+      ((turnoActual.horario || horarioDeTurno(turnoActual.turno)) ? ' (' + (turnoActual.horario || horarioDeTurno(turnoActual.turno)) + ')' : '') +
+      '. Indica la nueva hora de término: el turno sigue abierto y no hay que cerrar sesión.';
+    document.getElementById('modalExt').classList.add('ver');
+  }
+  function cerrarExtension(){ document.getElementById('modalExt').classList.remove('ver'); }
+  function guardarExtension(){
+    const h = document.getElementById('extHora').value;
+    if (!/^\d{2}:\d{2}$/.test(h)) { aviso('Indica la nueva hora de término'); return; }
+    turnoActual.extension = h;
+    guardarTurno();
+    encolar(registroBase('EXTENSIÓN TURNO', { HoraFin: h, Descripcion: 'Turno extendido hasta las ' + h }));
+    cerrarExtension();
+    pintarExtension();
+    aviso('Turno extendido hasta las ' + h);
+  }
+
   // ----- Cerrar turno y generar PDF -----
   // ----- Cerrar turno: reporte PDF por correo y vuelta al inicio -----
   function minutos(hhmm){
@@ -2510,7 +2621,7 @@
   <td><img src="${LOGO_CHILQUINTA}" alt="Chilquinta distribución" style="height:44px;display:block;margin-bottom:8px">
       <div style="font-size:20px;font-weight:bold;color:#E2231A">Resumen de Turno</div>
       <div style="color:#777">Gestión de Terreno SAT</div></td>
-  <td style="text-align:right;color:#777;vertical-align:bottom">Zona <b style="color:#333">${esc(t.zona)}</b><br>${fechaCL} · Turno ${esc(t.turno)}${(t.horario || horarioDeTurno(t.turno)) ? ' · ' + esc(t.horario || horarioDeTurno(t.turno)) : ''}</td></tr></table>
+  <td style="text-align:right;color:#777;vertical-align:bottom">Zona <b style="color:#333">${esc(t.zona)}</b><br>${fechaCL} · Turno ${esc(t.turno)}${(t.horario || horarioDeTurno(t.turno)) ? ' · ' + esc(t.horario || horarioDeTurno(t.turno)) : ''}${t.extension ? '<br><b style="color:#1A8F4C">Extendido hasta las ' + esc(t.extension) + '</b>' : ''}</td></tr></table>
 <hr style="border:none;border-top:3px solid #E2231A;margin:10px 0 16px">
 <table style="width:100%;border-collapse:separate;border-spacing:6px;margin-bottom:14px"><tr>
   ${kpi(t.trabajos.length, 'Órdenes atendidas')}${kpi(Math.floor(minTot / 60) + 'h ' + String(minTot % 60).padStart(2, '0') + 'm', 'Tiempo en faenas')}
@@ -2606,7 +2717,7 @@
   let restaurando = false, relojBorrador = null;
 
   function guardarBorrador(){
-    if (restaurando || !turnoActual || !document.getElementById('vistaFaena').classList.contains('activa')) return;
+    if (restaurando || EDITANDO !== null || !turnoActual || !document.getElementById('vistaFaena').classList.contains('activa')) return;
     clearTimeout(relojBorrador);
     relojBorrador = setTimeout(async () => {
       const campos = {};
@@ -2680,6 +2791,7 @@
 
   // VOLVER desde la orden: lo escrito se mantiene como borrador para continuarlo después
   function volverDeFaena(){
+    modoEdicion(null);
     mostrar('vistaPanel');
     revisarBorrador();
   }
@@ -3127,7 +3239,10 @@
   // Los datos del turno salen de su INICIO TURNO (o de la última EDICIÓN TURNO, si se editó).
   function armarFilasAdmin(items){
     const titulo = it => normal(textoValor(it.Title));
-    const trabajos = items.filter(it => titulo(it) === 'trabajo');
+    // si una orden se editó, hay varias filas con el mismo IdTrabajo: vale la última
+    const ultima = new Map();
+    items.filter(it => titulo(it) === 'trabajo').forEach((it, i) => ultima.set(textoValor(it.IdTrabajo) || ('sin-id-' + i), it));
+    const trabajos = [...ultima.values()];
     const conOrdenes = new Set(trabajos.map(it => textoValor(it.IdTurno)).filter(Boolean));
     const turnos = new Map();
     items.filter(it => ['inicio turno', 'edicion turno'].includes(titulo(it))).forEach(it => {
