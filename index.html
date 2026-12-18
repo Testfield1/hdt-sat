@@ -1319,9 +1319,21 @@
   }
 
   // Lee una pestaña y la guarda en el equipo; sin conexión usa la última copia guardada
+  // Valor de la fila según su título; si el título se cambió en la hoja, toma la primera columna con datos que no sea "Zona"
+  function valorFila(f, ...claves){
+    for (const k of claves) if (f[k]) return f[k];
+    const otra = Object.keys(f).find(k => k !== 'zona' && f[k]);
+    return otra ? f[otra] : '';
+  }
+
   async function cargarPestana(hoja, clave, convertir){
     try {
       const filas = convertir(await leerHoja(hoja));
+      if (!filas.length) {   // la hoja respondió vacía (pestaña renombrada, títulos cambiados…): se usa la última copia buena
+        console.warn('Hoja ' + hoja + ': sin datos, se usa la copia guardada');
+        try { const prev = JSON.parse(localStorage.getItem(clave)); if (prev && prev.length) return prev; } catch(_) {}
+        return filas;
+      }
       try { localStorage.setItem(clave, JSON.stringify(filas)); } catch(e){}
       return filas;
     } catch (e) {
@@ -1334,7 +1346,7 @@
     if (!SHEET_ID) return;
     [COMUNAS, TELEFONOS, TECNICOS, DESPACHADORES, PATENTES, RESPALDOS, CAUSAS_HOJA, ACTIVIDADES_HOJA, CUADRILLAS, TURNOS_HOJA, TIPOS_TURNO] = await Promise.all([
       cargarPestana(HOJA_COMUNAS, 'comunasCache', filas =>
-        filas.map(f => ({ zona: f.zona, comuna: f.comuna })).filter(c => c.comuna)),
+        filas.map(f => ({ zona: f.zona, comuna: valorFila(f, 'comuna') })).filter(c => c.comuna)),
       cargarPestana(HOJA_TELEFONOS, 'telefonosCache', filas =>
         filas.map(f => ({ zona: f.zona, compania: f.compania, numero: f.numero, nombre: f.nombre })).filter(t => t.numero)),
       cargarPestana(HOJA_TECNICOS, 'tecnicosCache', filas =>
@@ -1346,9 +1358,9 @@
       cargarPestana(HOJA_RESPALDOS, 'respaldosCache', filas =>
         filas.map(f => ({ zona: f.zona || '', nombre: f.equipo || f.nombre || '' })).filter(t => t.nombre)),
       cargarPestana(HOJA_CAUSAS, 'causasCache', filas =>
-        filas.map(f => f.causa || f.nombre || '').filter(Boolean)),
+        filas.map(f => valorFila(f, 'causa', 'causadecierre', 'causascierre', 'nombre')).filter(Boolean)),
       cargarPestana(HOJA_ACTIVIDADES, 'actividadesCache', filas =>
-        filas.map(f => f.actividad || f.nombre || '').filter(Boolean)),
+        filas.map(f => valorFila(f, 'actividad', 'actividadfacturable', 'actividades', 'nombre')).filter(Boolean)),
       cargarPestana(HOJA_CUADRILLAS, 'cuadrillasCache', filas =>
         filas.map(f => ({ zona: f.zona || '', nombre: f.tipo || f.nombre || '' })).filter(t => t.nombre)),
       cargarPestana(HOJA_TURNOS, 'turnosCache', filas =>
@@ -1889,8 +1901,11 @@
     f.querySelectorAll('.campo.error').forEach(c => c.classList.remove('error'));
     document.getElementById('fTipo').innerHTML = TIPOS_ORDEN.map(t => `<option>${t}</option>`).join('');
     llenar('fComuna', comunasDeZona(turnoActual.zonaId));
-    armarMulti('multiActividad', ACTIVIDADES_HOJA.length ? ACTIVIDADES_HOJA : ACTIVIDADES);
-    armarMulti('multiCausa', CAUSAS_HOJA.length ? CAUSAS_HOJA : CAUSAS_RED);
+    // "Otra" siempre disponible: si la lista no carga, el técnico igual puede guardar y detallar en la descripción
+    const OTRA = 'Otra (detallar en descripción)';
+    const conOtra = l => [...new Set(l.filter(Boolean))].concat(OTRA);
+    armarMulti('multiActividad', conOtra(ACTIVIDADES_HOJA.length ? ACTIVIDADES_HOJA : (SHEET_ID ? [] : ACTIVIDADES)));
+    armarMulti('multiCausa', conOtra(CAUSAS_HOJA.length ? CAUSAS_HOJA : (SHEET_ID ? [] : CAUSAS_RED)));
 
     fotosFaena = [null, null, null];
     fotosExtra = [];
